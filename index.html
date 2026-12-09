@@ -1,810 +1,107 @@
-<!DOCTYPE html>
-<html lang="ko">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>오늘 날씨 ☀️</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Jua&family=Baloo+2:wght@500;600;700;800&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
-<style>
-  :root{
-    --sky:#0086D6;
-    --sky-light:#3AA8EA;
-    --sky-deep:#0072B8;
-    --white:#FFFFFF;
-    --yellow:#FEC600;
-    --ink:#0B4A73;
-    --ink-soft:#5A93B8;
-    --warn:#E4572E;
-  }
-  *{box-sizing:border-box;}
-  html, body{
-    margin:0; padding:0;
-    width:100%;
-    max-width:100vw;
-    overflow-x:hidden;
-    touch-action: pan-y;
-  }
-  body{
-    min-height:100vh;
-    font-family:'Noto Sans KR',sans-serif;
-    color:var(--ink);
-    background:linear-gradient(180deg, var(--sky) 0%, var(--sky-light) 55%, var(--sky-deep) 100%);
-    position:relative;
-    -webkit-user-select:none;
-    user-select:none;
-    -webkit-touch-callout:none;
-    -webkit-tap-highlight-color:transparent;
-  }
-  img, svg{
-    -webkit-user-drag:none;
-    user-drag:none;
-    -webkit-touch-callout:none;
-    pointer-events:none;
-  }
-  .cloud-layer{
-    position:fixed;
-    inset:0;
-    overflow:hidden;
-    pointer-events:none;
-    z-index:0;
-  }
-  .cloud{
-    position:absolute; opacity:0.9;
-    filter:drop-shadow(0 8px 14px rgba(0,60,100,0.10));
-    animation:drift linear infinite;
-  }
-  @keyframes drift{ from{transform:translateX(-40px);} to{transform:translateX(40px);} }
-  .cloud1{top:6%; left:2%; width:150px; animation-duration:14s;}
-  .cloud2{top:14%; right:2%; width:110px; animation-duration:11s; animation-direction:alternate-reverse;}
-  .cloud3{top:88%; left:2%; width:130px; animation-duration:16s;}
-  .cloud4{top:95%; right:2%; width:90px; animation-duration:9s; animation-direction:alternate-reverse;}
-
-  .wrap{ position:relative; z-index:1; max-width:480px; margin:0 auto; padding:32px 20px 48px; overflow-x:hidden; }
-
-  /* 상단바: 좌(버튼) · 중앙(로고) · 우(버튼)
-     좌우 칸을 같은 폭(minmax(0,1fr))으로 잡아서 로고가 항상 정중앙에 오게 함 */
-  .topbar{
-    display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center;
-    gap:8px; margin-bottom:28px;
-  }
-  .topbar .brand{ display:flex; align-items:center; justify-content:center; gap:8px; }
-  .topbar .logo{
-    font-family:'Jua',sans-serif; color:var(--white); white-space:nowrap;
-    font-size:clamp(15px, 5vw, 20px);   /* 화면이 좁으면 로고만 살짝 작아짐 */
-  }
-  .topbar .logo-dot{ width:8px;height:8px;border-radius:50%; background:var(--yellow); flex:none; }
-  /* 좌우 버튼: 크기가 같은 작은 버튼 (아이콘 + 짧은 글자) */
-  .pill-btn{
-    width:50px; height:42px; padding:0; border-radius:21px;
-    background:rgba(255,255,255,0.18); border:none; color:var(--white);
-    font-family:'Noto Sans KR',sans-serif; font-weight:700; line-height:1;
-    cursor:pointer; box-shadow:none;
-    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px;
-  }
-  .pill-btn .ico{ font-size:17px; }
-  .pill-btn .lbl{ font-size:10px; white-space:nowrap; }
-  .pill-btn:active{ transform:none; box-shadow:none; background:rgba(255,255,255,0.3); }
-  .nav-btn{ justify-self:start; }
-  .lang-btn{ justify-self:end; }
-
-  #state{
-    background:var(--white); border-radius:32px; padding:44px 28px; text-align:center;
-    box-shadow:0 16px 40px rgba(0,50,90,0.18);
-  }
-  #state h2{ font-family:'Jua',sans-serif; font-size:20px; margin:14px 0 8px; color:var(--sky); }
-  #state p{ font-size:14px; color:var(--ink-soft); line-height:1.6; margin:0 0 20px; }
-  .bounce-sun{ width:64px;height:64px; margin:0 auto; animation:bounce 1.2s ease-in-out infinite; }
-  @keyframes bounce{ 0%,100%{transform:translateY(0);} 50%{transform:translateY(-10px);} }
-  button{
-    font-family:'Baloo 2',sans-serif; font-weight:700; font-size:14px;
-    background:var(--yellow); color:#7A4E00; border:none; padding:12px 26px;
-    border-radius:999px; cursor:pointer; box-shadow:0 6px 0 #E0A800; transition:transform 0.1s;
-  }
-  button:active{transform:translateY(4px); box-shadow:0 2px 0 #E0A800;}
-
-  #main{display:none;}
-  .card{
-    background:var(--white); border-radius:32px; padding:30px 26px 26px;
-    box-shadow:0 16px 40px rgba(0,50,90,0.18); text-align:center;
-    overflow-x:hidden;
-  }
-  .badge-row{ display:flex; align-items:center; justify-content:center; gap:6px; margin-bottom:6px; flex-wrap:wrap; }
-  .badge{
-    display:inline-block; font-size:11px; color:var(--ink-soft);
-    background:#EAF6FF; border-radius:999px; padding:4px 10px;
-  }
-  .precise-btn{
-    font-family:'Noto Sans KR',sans-serif; font-weight:500; font-size:11px;
-    background:transparent; color:var(--sky); border:1px solid #CBE8FA;
-    padding:4px 10px; border-radius:999px; box-shadow:none;
-  }
-  .precise-btn:active{ transform:none; box-shadow:none; background:#EAF6FF; }
-  .ip-warning{
-    font-size:11px; color:var(--warn); background:#FFF0EC; border-radius:12px;
-    padding:6px 10px; margin-bottom:12px; display:none; line-height:1.5;
-  }
-  .ip-warning.show{ display:block; }
-
-  .place{ font-size:14px; font-weight:500; color:var(--ink-soft); margin-bottom:2px; }
-  .place b{color:var(--sky); font-weight:700;}
-  .date{ font-size:12px; color:var(--ink-soft); margin-bottom:18px; }
-  .icon-wrap{ width:120px; height:120px; margin:0 auto 6px; }
-  .icon-wrap svg{width:100%; height:100%;}
-  .temp{ font-family:'Baloo 2',sans-serif; font-weight:800; font-size:72px; line-height:1; color:var(--sky); margin:6px 0 4px; }
-  .condition{ font-family:'Jua',sans-serif; font-size:17px; color:var(--ink); margin-bottom:4px; }
-  .range{ font-size:13px; color:var(--ink-soft); margin-bottom:22px; }
-  .range .hi{color:#E4572E; font-weight:700;}
-  .range .lo{color:var(--sky); font-weight:700;}
-
-  .gauges{ display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-bottom:20px; }
-  .gauge{ background:#EAF6FF; border-radius:18px; padding:12px 6px; min-width:0; }
-  .gauge .g-icon{font-size:18px; margin-bottom:4px;}
-  .gauge .g-label{font-size:10px; color:var(--ink-soft); margin-bottom:3px;}
-  .gauge .g-val{font-family:'Baloo 2',sans-serif; font-weight:700; font-size:15px; color:var(--sky);}
-
-  .sun-track{ background:#EAF6FF; border-radius:20px; padding:16px 18px 12px; margin-bottom:20px; }
-  .sun-track-title{ font-size:11px; color:var(--ink-soft); margin-bottom:10px; text-align:left; }
-  .sun-labels{ display:flex; justify-content:space-between; font-size:12px; color:var(--ink-soft); margin-top:2px; }
-  .sun-labels b{color:var(--ink); font-weight:700;}
-
-  .week-title{ font-size:11px; color:var(--ink-soft); margin-bottom:10px; text-align:left; }
-  .week{ display:flex; gap:6px; overflow-x:auto; padding-bottom:2px; -webkit-overflow-scrolling:touch; touch-action:pan-x; }
-  .day{
-    flex:1 0 52px; background:#EAF6FF; border-radius:16px; padding:10px 4px;
-    text-align:center; cursor:pointer; border:2px solid transparent;
-    transition:background 0.15s, border-color 0.15s;
-  }
-  .day:hover{ border-color:#CBE8FA; }
-  .day.selected{ background:var(--yellow); }
-  .day .d-name{ font-size:11px; font-weight:700; color:var(--ink-soft); margin-bottom:1px; }
-  .day.selected .d-name{ color:#7A4E00; }
-  .day .d-date{ font-size:9px; color:var(--ink-soft); opacity:0.8; margin-bottom:4px; }
-  .day.selected .d-date{ color:#946600; }
-  .day .d-icon{ width:30px; height:30px; margin:0 auto 4px; }
-  .day .d-icon svg{width:100%; height:100%;}
-  .day .d-hi{ font-family:'Baloo 2',sans-serif; font-weight:700; font-size:13px; color:var(--sky); }
-  .day.selected .d-hi{ color:#7A4E00; }
-  .day .d-lo{ font-size:11px; color:var(--ink-soft); }
-  .day.selected .d-lo{ color:#946600; }
-
-  footer{ text-align:center; font-size:11px; color:rgba(255,255,255,0.8); margin-top:18px; }
-
-  /* ---- 배터리 교체 방법 페이지 ---- */
-  #view-battery{ display:none; }
-  .battery-head{ text-align:center; color:var(--white); margin-bottom:20px; }
-  .battery-head h1{ font-family:'Jua',sans-serif; font-weight:400; font-size:24px; margin:0 0 6px; }
-  .battery-head p{ font-size:13px; margin:0; opacity:0.9; }
-  .step{
-    background:var(--white); border-radius:28px; padding:22px 20px 20px;
-    box-shadow:0 16px 40px rgba(0,50,90,0.18); margin-bottom:16px;
-  }
-  .step-head{ display:flex; align-items:center; gap:12px; margin-bottom:14px; }
-  .step-num{
-    flex:none; width:36px; height:36px; border-radius:50%;
-    background:var(--yellow); color:#7A4E00;
-    font-family:'Baloo 2',sans-serif; font-weight:800; font-size:17px;
-    display:flex; align-items:center; justify-content:center;
-  }
-  .step-label{ font-size:10px; font-weight:700; color:var(--ink-soft); letter-spacing:0.08em; }
-  .step-title{ font-family:'Jua',sans-serif; font-size:18px; color:var(--ink); line-height:1.3; }
-  .step-img{ display:block; width:100%; height:auto; border-radius:20px; }
-  .img-slot{
-    aspect-ratio:4 / 3; width:100%;
-    background:#EAF6FF; border:2px dashed #CBE8FA; border-radius:20px;
-    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px;
-    color:var(--ink-soft); font-size:12px;
-  }
-  .img-slot .slot-icon{ font-size:28px; opacity:0.7; }
-  .step-desc{ font-size:12px; line-height:1.6; color:var(--ink); margin:12px 0 0; text-align:left; word-break:keep-all; overflow-wrap:break-word; text-wrap:balance; }
-
-  .step-note{ margin:12px 0 0; padding:10px 12px; border-radius:14px; background:rgba(254,198,0,0.16); border-left:4px solid var(--yellow,#fec600); font-size:12px; line-height:1.6; color:var(--ink); text-align:left; word-break:keep-all; overflow-wrap:break-word; text-wrap:balance; }
-  .step-note b{ display:block; font-size:11px; margin-bottom:2px; }
-  .step-note p{ margin:2px 0 0; }
-
-  .copyright{
-    text-align:center; font-size:12px; color:rgba(255,255,255,0.85);
-    margin-top:26px; letter-spacing:0.02em;
-  }
-
-  @media (max-width:380px){
-    .temp{font-size:58px;}
-    .icon-wrap{width:96px; height:96px;}
-  }
-</style>
-</head>
-<body>
-
-  <div class="cloud-layer">
-    <svg class="cloud cloud1" viewBox="0 0 200 110" xmlns="http://www.w3.org/2000/svg"><path d="M40 80 Q10 80 10 55 Q10 30 35 30 Q40 8 68 8 Q95 8 100 30 Q125 25 130 48 Q155 48 155 68 Q155 88 130 88 L45 88 Q40 88 40 80 Z" fill="#ffffff"/></svg>
-    <svg class="cloud cloud2" viewBox="0 0 200 110" xmlns="http://www.w3.org/2000/svg"><path d="M40 80 Q10 80 10 55 Q10 30 35 30 Q40 8 68 8 Q95 8 100 30 Q125 25 130 48 Q155 48 155 68 Q155 88 130 88 L45 88 Q40 88 40 80 Z" fill="#ffffff"/></svg>
-    <svg class="cloud cloud3" viewBox="0 0 200 110" xmlns="http://www.w3.org/2000/svg"><path d="M40 80 Q10 80 10 55 Q10 30 35 30 Q40 8 68 8 Q95 8 100 30 Q125 25 130 48 Q155 48 155 68 Q155 88 130 88 L45 88 Q40 88 40 80 Z" fill="#ffffff"/></svg>
-    <svg class="cloud cloud4" viewBox="0 0 200 110" xmlns="http://www.w3.org/2000/svg"><path d="M40 80 Q10 80 10 55 Q10 30 35 30 Q40 8 68 8 Q95 8 100 30 Q125 25 130 48 Q155 48 155 68 Q155 88 130 88 L45 88 Q40 88 40 80 Z" fill="#ffffff"/></svg>
-  </div>
-
-  <div class="wrap">
-    <div class="topbar">
-      <button class="pill-btn nav-btn" id="nav-btn" onclick="onNavClick()" aria-label="배터리 교체 방법" title="배터리 교체 방법">
-        <span class="ico" id="nav-ico">🔋</span><span class="lbl" id="nav-lbl">배터리</span>
-      </button>
-      <div class="brand">
-        <span class="logo-dot"></span>
-        <span class="logo" id="logo-text">오늘 날씨</span>
-      </div>
-      <button class="pill-btn lang-btn" id="lang-btn" onclick="toggleLang()" aria-label="English" title="English">
-        <span class="ico">🌐</span><span class="lbl" id="lang-lbl">EN</span>
-      </button>
-    </div>
-
-    <div id="view-weather">
-
-    <div id="state">
-      <svg class="bounce-sun" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
-        <circle cx="50" cy="50" r="22" fill="#FEC600"/>
-        <g stroke="#FEC600" stroke-width="5" stroke-linecap="round">
-          <line x1="50" y1="8" x2="50" y2="18"/><line x1="50" y1="82" x2="50" y2="92"/>
-          <line x1="8" y1="50" x2="18" y2="50"/><line x1="82" y1="50" x2="92" y2="50"/>
-          <line x1="20" y1="20" x2="27" y2="27"/><line x1="73" y1="73" x2="80" y2="80"/>
-          <line x1="80" y1="20" x2="73" y2="27"/><line x1="27" y1="73" x2="20" y2="80"/>
-        </g>
-      </svg>
-      <h2 id="state-title">위치를 찾는 중</h2>
-      <p id="state-msg">잠시만 기다려주세요</p>
-      <div id="state-btn"></div>
-    </div>
-
-    <div id="main">
-      <div class="card">
-        <div class="badge-row">
-          <span class="badge" id="loc-badge">📍 GPS 위치</span>
-          <button class="precise-btn" id="precise-btn" onclick="requestPrecise()">🎯 정확한 위치로 확인</button>
-        </div>
-        <div class="ip-warning" id="ip-warning"></div>
-        <div class="place" id="location">위치 확인 중…</div>
-        <div class="date" id="today-date">—</div>
-
-        <div class="icon-wrap" id="weather-icon"></div>
-        <div class="temp" id="temp">—°</div>
-        <div class="condition" id="condition">—</div>
-        <div class="range" id="range">최고 <span class="hi">—</span> · 최저 <span class="lo">—</span></div>
-
-        <div class="gauges">
-          <div class="gauge"><div class="g-icon">🤗</div><div class="g-label" id="g1-label">체감</div><div class="g-val" id="feels">—°</div></div>
-          <div class="gauge"><div class="g-icon" id="g2-icon">💧</div><div class="g-label" id="g2-label">습도</div><div class="g-val" id="humidity">—%</div></div>
-          <div class="gauge"><div class="g-icon">🍃</div><div class="g-label" id="g3-label">바람</div><div class="g-val" id="wind">—</div></div>
-          <div class="gauge"><div class="g-icon">☔</div><div class="g-label" id="g4-label">강수</div><div class="g-val" id="precip">—</div></div>
-        </div>
-
-        <div class="sun-track">
-          <div class="sun-track-title" id="sun-track-title">해가 뜨고 지는 시간</div>
-          <svg viewBox="0 0 380 90" width="100%" height="auto">
-            <path d="M 20 78 Q 190 -6 360 78" fill="none" stroke="#CBE8FA" stroke-width="4" stroke-linecap="round"/>
-            <circle id="sun-dot" cx="20" cy="78" r="10" fill="#FEC600"/>
-          </svg>
-          <div class="sun-labels">
-            <span>🌅 <b id="sunrise">—</b></span>
-            <span>🌇 <b id="sunset">—</b></span>
-          </div>
-        </div>
-
-        <div class="week-title" id="week-title">이번 주 예보 (날짜를 눌러보세요)</div>
-        <div class="week" id="week"></div>
-      </div>
-
-      <footer>
-        <span id="coords">—</span> · <span id="updated-label">업데이트</span> <span id="updated">—</span>
-      </footer>
-    </div>
-
-    </div><!-- /#view-weather -->
-
-    <!-- 배터리 교체 방법 페이지: 이미지는 아래 script의 BATTERY_STEPS 에서 img 경로만 채우면 들어갑니다 -->
-    <div id="view-battery">
-      <div class="battery-head">
-        <h1 id="battery-title">배터리 교체 방법</h1>
-        <p id="battery-sub">총 5단계로 진행돼요</p>
-      </div>
-      <div id="battery-steps"></div>
-    </div>
-
-    <div class="copyright">©O2</div>
-  </div>
-
-<script>
-const STRINGS = {
-  ko: {
-    logo:'오늘 날씨',
-    findingTitle:'위치를 찾는 중', findingMsg:'잠시만 기다려주세요',
-    errorTitle:'위치를 확인할 수 없어요',
-    errorGeneric:'네트워크 상태를 확인한 뒤<br>다시 시도해 주세요.',
-    errorPermission:'브라우저 설정에서 위치 접근을<br>허용한 뒤 다시 시도해 주세요.',
-    errorUnsupported:'이 브라우저는 위치 정보 기능을 지원하지 않아요.',
-    retry:'다시 시도하기',
-    gpsBadge:'📍 GPS 위치', ipBadge:'📶 네트워크 기반 위치(대략)',
-    ipWarning:'⚠️ 정확도가 낮을 수 있어요. 특히 해외에서는 실제 위치와 다르게 나올 수 있습니다. "정확한 위치로 확인"을 눌러보세요.',
-    preciseBtn:'🎯 정확한 위치로 확인', preciseLoading:'위치 확인 중…',
-    preciseDenied:'권한을 허용해주세요', preciseUnsupported:'GPS 미지원',
-    feels:'체감', humidity:'습도', wind:'바람', precip:'강수', precipProb:'강수확률',
-    sunTrackTitle:'해가 뜨고 지는 시간', weekTitle:'이번 주 예보 (날짜를 눌러보세요)',
-    today:'오늘', high:'최고', low:'최저', updated:'업데이트',
-    locationSuffix:'의 날씨',
-    navBatteryIco:'🔋', navBatteryLbl:'배터리', navBatteryFull:'배터리 교체 방법',
-    navBackIco:'←',     navBackLbl:'날씨',     navBackFull:'날씨로 돌아가기',
-    langLbl:'EN', langFull:'English',
-    noteLabel:'주의', batteryTitle:'배터리 교체 방법', batterySub:'총 5단계로 진행돼요',
-    imagePlaceholder:'이미지를 넣어주세요'
-  },
-  en: {
-    logo:"Today's Weather",
-    findingTitle:'Finding your location', findingMsg:'Please wait a moment',
-    errorTitle:"Couldn't get your location",
-    errorGeneric:'Please check your network<br>and try again.',
-    errorPermission:'Please allow location access in<br>your browser settings and try again.',
-    errorUnsupported:"This browser doesn't support location services.",
-    retry:'Try again',
-    gpsBadge:'📍 GPS location', ipBadge:'📶 Network-based (approx.)',
-    ipWarning:'⚠️ This may be inaccurate — especially abroad, it can show the wrong location. Try "Get precise location".',
-    preciseBtn:'🎯 Get precise location', preciseLoading:'Locating…',
-    preciseDenied:'Please allow permission', preciseUnsupported:'GPS not supported',
-    feels:'Feels like', humidity:'Humidity', wind:'Wind', precip:'Precip.', precipProb:'Rain chance',
-    sunTrackTitle:'Sunrise & sunset', weekTitle:'This week (tap a day)',
-    today:'Today', high:'High', low:'Low', updated:'Updated',
-    locationSuffix:'',
-    navBatteryIco:'🔋', navBatteryLbl:'Battery', navBatteryFull:'How to replace the battery',
-    navBackIco:'←',     navBackLbl:'Weather', navBackFull:'Back to weather',
-    langLbl:'한글', langFull:'한국어',
-    noteLabel:'Note', batteryTitle:'How to replace the battery', batterySub:'5 steps in total',
-    imagePlaceholder:'Add your image here'
-  }
-};
-
-/* ============================================================
-   배터리 교체 방법 — 단계별 이미지 넣는 곳
-   1) 이미지 파일을 index.html 과 같은 위치(저장소 맨 위)에 업로드
-   2) 아래 img: '' 안에 파일 이름을 적기  (예: img:'step1.png')
-   3) 설명 글이 필요하면 desc 의 ko / en 에 적기 (비워두면 표시 안 됨)
-   ============================================================ */
-const BATTERY_STEPS = [
-  { ko:'제품 분리', en:'Separate the product', img:'step1',
-    desc:{ ko:['상부의 조립선 쪽을 살짝 눌러 제품을 상·하부로 분리해 주세요.'],
-           en:['Gently press along the assembly line on the top part to separate the product into the top and bottom parts.'] } },
-  { ko:'키캡 분리', en:'Remove the keycap', img:'step2',
-    desc:{ ko:['구름 키캡과 청축을 분리해 주세요.'],
-           en:['Remove the cloud keycap and the blue switch.'] } },
-  { ko:'배터리 교체', en:'Replace the battery', img:'step3',
-    desc:{ ko:['청축에 연결된 배터리를 새 배터리로 교체해 주세요.'],
-           en:['Replace the battery connected to the blue switch with a new one.'] },
-    note:{ ko:['배터리의 평평한 면(-)이 아래로 향하도록 끼워 주세요.',
-               '배터리가 잘 고정되지 않을 경우, 배터리를 고정하는 꺾인 전극을 조절해 주세요.'],
-           en:['Insert the battery with its flat side (-) facing down.',
-               'If the battery does not stay in place, adjust the bent electrode that holds it.'] } },
-  { ko:'내부 부품 조립', en:'Assemble the inner parts', img:'step4',
-    desc:{ ko:['하부의 세로 홈이 왼쪽을 향하도록 놓고, 청축의 LED가 오른쪽 위를 향하도록 조립해 주세요.',
-               '그다음 구름 키캡을 조립해 주세요.'],
-           en:['Place the bottom part so that its vertical groove faces left, then assemble the blue switch so that its LED faces the upper right.',
-               'Then attach the cloud keycap.'] } },
-  { ko:'상부 조립', en:'Assemble the top', img:'step5',
-    desc:{ ko:['마지막으로 상부의 키링 고리가 왼쪽 위를 향하도록 하여 구름 구멍에 맞춰 조립해 주세요.'],
-           en:['Finally, align the top part with the cloud hole so that its keyring loop faces the upper left, and assemble it.'] } }
+/**
+ * weather-is-whether.com 용 중계 Worker (Cloudflare Workers 무료 플랜)
+ *
+ * 하는 일
+ *  1) kind=fcst|ncst : 기상청 단기예보(공공데이터포털)를 대신 호출 — 서비스키를 브라우저에 노출하지 않기 위함
+ *  2) kind=met       : MET Norway 호출 (약관상 식별 가능한 User-Agent 를 붙여 줌)
+ *  3) kind=ip        : 접속자 IP 의 대략적인 위치 (Cloudflare 가 알려주는 값)
+ *
+ * 설정 (Workers & Pages > 이 Worker > Settings > Variables and Secrets)
+ *  - KMA_KEY  (Secret) : 공공데이터포털에서 발급받은 '기상청_단기예보 조회서비스' 인증키
+ *  - CONTACT  (Text)   : MET Norway User-Agent 에 들어갈 연락처 이메일 (예: you@example.com)
+ *  - ALLOWED  (Text, 선택): 허용할 사이트 주소들을 쉼표로. 비우면 아래 기본값 사용
+ */
+const DEFAULT_ALLOWED = [
+  'https://weather-is-whether.com',
+  'https://www.weather-is-whether.com'
 ];
+const KMA_BASE = 'https://apis.data.go.kr/1360000/VilageFcstInfoService_2.0/';
 
-const WEATHER_TEXT = {
-  ko: {
-    0:'맑음', 1:'대체로 맑음', 2:'구름 조금', 3:'흐림',
-    45:'안개', 48:'짙은 안개',
-    51:'약한 이슬비', 53:'이슬비', 55:'강한 이슬비',
-    56:'착빙성 이슬비', 57:'강한 착빙성 이슬비',
-    61:'약한 비', 63:'비', 65:'강한 비',
-    66:'착빙성 비', 67:'강한 착빙성 비',
-    71:'약한 눈', 73:'눈', 75:'강한 눈', 77:'싸락눈',
-    80:'약한 소나기', 81:'소나기', 82:'강한 소나기',
-    85:'약한 소나기눈', 86:'소나기눈',
-    95:'뇌우', 96:'우박 동반 뇌우', 99:'강한 우박 동반 뇌우'
-  },
-  en: {
-    0:'Clear', 1:'Mostly clear', 2:'Partly cloudy', 3:'Cloudy',
-    45:'Fog', 48:'Dense fog',
-    51:'Light drizzle', 53:'Drizzle', 55:'Heavy drizzle',
-    56:'Freezing drizzle', 57:'Heavy freezing drizzle',
-    61:'Light rain', 63:'Rain', 65:'Heavy rain',
-    66:'Freezing rain', 67:'Heavy freezing rain',
-    71:'Light snow', 73:'Snow', 75:'Heavy snow', 77:'Snow grains',
-    80:'Light showers', 81:'Showers', 82:'Heavy showers',
-    85:'Light snow showers', 86:'Snow showers',
-    95:'Thunderstorm', 96:'Thunderstorm w/ hail', 99:'Severe thunderstorm w/ hail'
+function allowedOrigins(env){
+  const extra = (env.ALLOWED || '').split(',').map(s => s.trim()).filter(Boolean);
+  return extra.length ? extra : DEFAULT_ALLOWED;
+}
+function corsHeaders(origin, env){
+  const ok = allowedOrigins(env);
+  // github.io 기본 주소로 접속하는 경우도 허용하려면 ALLOWED 에 그 주소를 넣어 주세요.
+  const allow = ok.includes(origin) ? origin : ok[0];
+  return {
+    'Access-Control-Allow-Origin': allow,
+    'Vary': 'Origin',
+    'Access-Control-Allow-Methods': 'GET, OPTIONS'
+  };
+}
+function json(body, status, cors, maxAge){
+  return new Response(typeof body === 'string' ? body : JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': `public, max-age=${maxAge || 0}`, ...cors }
+  });
+}
+
+export default {
+  async fetch(request, env, ctx){
+    const url = new URL(request.url);
+    const origin = request.headers.get('Origin') || '';
+    const cors = corsHeaders(origin, env);
+    if(request.method === 'OPTIONS') return new Response(null, { status:204, headers:cors });
+    if(request.method !== 'GET') return json({ error:'method' }, 405, cors);
+
+    // 허용되지 않은 사이트에서 오는 브라우저 요청은 거절 (다른 사람이 내 Worker 한도를 쓰는 것 방지)
+    if(origin && !allowedOrigins(env).includes(origin)) return json({ error:'origin' }, 403, cors);
+
+    const kind = url.searchParams.get('kind');
+    const cache = caches.default;
+
+    if(kind === 'ip'){
+      const cf = request.cf || {};
+      const lat = parseFloat(cf.latitude), lon = parseFloat(cf.longitude);
+      if(isNaN(lat) || isNaN(lon)) return json({ error:'no-geo' }, 404, cors);
+      return json({ lat, lon, country: cf.country || '' }, 200, cors, 0);
+    }
+
+    if(kind === 'met'){
+      const lat = parseFloat(url.searchParams.get('lat')), lon = parseFloat(url.searchParams.get('lon'));
+      if(!isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return json({ error:'coords' }, 400, cors);
+      // 약관: 좌표는 소수점 4자리까지, 같은 요청은 캐시
+      const target = `https://api.met.no/weatherapi/locationforecast/2.0/complete?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}`;
+      const key = new Request(`https://cache.local/met?${lat.toFixed(2)},${lon.toFixed(2)}`);   // 약 1km 단위로 묶어 캐시
+      let hit = await cache.match(key);
+      if(hit) return new Response(hit.body, { status:200, headers:{ 'Content-Type':'application/json; charset=utf-8', 'Cache-Control':'public, max-age=900', ...cors } });
+      const ua = `weather-is-whether.com/1.0 ${env.CONTACT || ''}`.trim();
+      const res = await fetch(target, { headers:{ 'User-Agent': ua } });
+      if(!res.ok) return json({ error:'met', status:res.status }, 502, cors);
+      const text = await res.text();
+      const out = new Response(text, { status:200, headers:{ 'Content-Type':'application/json; charset=utf-8', 'Cache-Control':'public, max-age=900' } });
+      ctx.waitUntil(cache.put(key, out.clone()));
+      return new Response(text, { status:200, headers:{ 'Content-Type':'application/json; charset=utf-8', 'Cache-Control':'public, max-age=900', ...cors } });
+    }
+
+    if(kind === 'fcst' || kind === 'ncst'){
+      const nx = url.searchParams.get('nx'), ny = url.searchParams.get('ny');
+      const bd = url.searchParams.get('base_date'), bt = url.searchParams.get('base_time');
+      if(!/^\d{1,3}$/.test(nx || '') || !/^\d{1,3}$/.test(ny || '') || !/^\d{8}$/.test(bd || '') || !/^\d{4}$/.test(bt || '')){
+        return json({ error:'params' }, 400, cors);
+      }
+      if(!env.KMA_KEY) return json({ error:'no-key' }, 500, cors);
+      const endpoint = kind === 'fcst' ? 'getVilageFcst' : 'getUltraSrtNcst';
+      const rows = kind === 'fcst' ? 1000 : 60;
+      // 인증키가 이미 인코딩된 값(% 포함)이면 그대로, 아니면 인코딩해서 사용
+      const sk = /%/.test(env.KMA_KEY) ? env.KMA_KEY : encodeURIComponent(env.KMA_KEY);
+      const target = `${KMA_BASE}${endpoint}?serviceKey=${sk}&pageNo=1&numOfRows=${rows}&dataType=JSON&base_date=${bd}&base_time=${bt}&nx=${nx}&ny=${ny}`;
+      const key = new Request(`https://cache.local/kma/${kind}/${nx}/${ny}/${bd}/${bt}`);   // 같은 격자·같은 발표분은 모두 같은 응답
+      const hit = await cache.match(key);
+      if(hit) return new Response(hit.body, { status:200, headers:{ 'Content-Type':'application/json; charset=utf-8', 'Cache-Control':'public, max-age=600', ...cors } });
+      const res = await fetch(target);
+      const text = await res.text();
+      let ok = res.ok;
+      try{ const j = JSON.parse(text); ok = ok && j.response && j.response.header && j.response.header.resultCode === '00'; }catch(e){ ok = false; }
+      if(ok){
+        const out = new Response(text, { status:200, headers:{ 'Content-Type':'application/json; charset=utf-8', 'Cache-Control':'public, max-age=1800' } });
+        ctx.waitUntil(cache.put(key, out));       // 정상 응답만 캐시 (오류는 캐시하지 않음)
+      }
+      return new Response(text, { status: res.ok ? 200 : 502, headers:{ 'Content-Type':'application/json; charset=utf-8', 'Cache-Control': ok ? 'public, max-age=600' : 'no-store', ...cors } });
+    }
+
+    return json({ error:'kind' }, 400, cors);
   }
 };
-
-function weatherIcon(code){
-  const sun = `<circle cx="50" cy="50" r="24" fill="#FEC600"/>
-    <g stroke="#FEC600" stroke-width="6" stroke-linecap="round">
-      <line x1="50" y1="4" x2="50" y2="16"/><line x1="50" y1="84" x2="50" y2="96"/>
-      <line x1="4" y1="50" x2="16" y2="50"/><line x1="84" y1="50" x2="96" y2="50"/>
-      <line x1="18" y1="18" x2="26" y2="26"/><line x1="74" y1="74" x2="82" y2="82"/>
-      <line x1="82" y1="18" x2="74" y2="26"/><line x1="26" y1="74" x2="18" y2="82"/>
-    </g>
-    <circle cx="43" cy="46" r="3" fill="#7A4E00"/><circle cx="58" cy="46" r="3" fill="#7A4E00"/>
-    <path d="M42 58 Q50 65 58 58" stroke="#7A4E00" stroke-width="3" fill="none" stroke-linecap="round"/>`;
-  const cloud = `<ellipse cx="50" cy="66" rx="34" ry="16" fill="#CBE8FA"/>
-    <circle cx="34" cy="54" r="16" fill="#EAF6FF"/><circle cx="55" cy="46" r="20" fill="#EAF6FF"/><circle cx="72" cy="56" r="14" fill="#EAF6FF"/>
-    <circle cx="46" cy="64" r="3" fill="#5A93B8"/><circle cx="58" cy="64" r="3" fill="#5A93B8"/>
-    <path d="M46 74 Q52 79 58 74" stroke="#5A93B8" stroke-width="3" fill="none" stroke-linecap="round"/>`;
-  const sunCloud = `<circle cx="62" cy="34" r="16" fill="#FEC600"/>
-    <g stroke="#FEC600" stroke-width="4" stroke-linecap="round">
-      <line x1="62" y1="8" x2="62" y2="14"/><line x1="84" y1="16" x2="80" y2="20"/><line x1="90" y1="34" x2="84" y2="34"/>
-    </g>
-    <ellipse cx="46" cy="68" rx="32" ry="15" fill="#CBE8FA"/>
-    <circle cx="32" cy="56" r="14" fill="#EAF6FF"/><circle cx="50" cy="50" r="18" fill="#EAF6FF"/><circle cx="66" cy="58" r="12" fill="#EAF6FF"/>
-    <circle cx="42" cy="66" r="3" fill="#5A93B8"/><circle cx="53" cy="66" r="3" fill="#5A93B8"/>
-    <path d="M42 76 Q47.5 80 53 76" stroke="#5A93B8" stroke-width="3" fill="none" stroke-linecap="round"/>`;
-  const rain = `<ellipse cx="50" cy="46" rx="34" ry="16" fill="#CBE8FA"/>
-    <circle cx="34" cy="34" r="16" fill="#EAF6FF"/><circle cx="55" cy="26" r="20" fill="#EAF6FF"/><circle cx="72" cy="36" r="14" fill="#EAF6FF"/>
-    <g stroke="#3AA8EA" stroke-width="4" stroke-linecap="round">
-      <line x1="36" y1="70" x2="32" y2="82"/><line x1="52" y1="70" x2="48" y2="86"/><line x1="68" y1="70" x2="64" y2="82"/>
-    </g>`;
-  const snow = `<ellipse cx="50" cy="46" rx="34" ry="16" fill="#CBE8FA"/>
-    <circle cx="34" cy="34" r="16" fill="#EAF6FF"/><circle cx="55" cy="26" r="20" fill="#EAF6FF"/><circle cx="72" cy="36" r="14" fill="#EAF6FF"/>
-    <g fill="#3AA8EA">
-      <circle cx="34" cy="78" r="3.5"/><circle cx="50" cy="84" r="3.5"/><circle cx="66" cy="78" r="3.5"/>
-    </g>`;
-  const storm = `<ellipse cx="50" cy="42" rx="34" ry="16" fill="#A9C6D8"/>
-    <circle cx="34" cy="30" r="16" fill="#CBE8FA"/><circle cx="55" cy="22" r="20" fill="#CBE8FA"/><circle cx="72" cy="32" r="14" fill="#CBE8FA"/>
-    <path d="M52 60 L40 78 L50 78 L44 96 L64 72 L52 72 Z" fill="#FEC600"/>`;
-
-  if([0].includes(code)) return `<svg viewBox="0 0 100 100">${sun}</svg>`;
-  if([1,2].includes(code)) return `<svg viewBox="0 0 100 100">${sunCloud}</svg>`;
-  if([3,45,48].includes(code)) return `<svg viewBox="0 0 100 100">${cloud}</svg>`;
-  if([51,53,55,56,57,61,63,65,66,67,80,81,82].includes(code)) return `<svg viewBox="0 0 100 100">${rain}</svg>`;
-  if([71,73,75,77,85,86].includes(code)) return `<svg viewBox="0 0 100 100">${snow}</svg>`;
-  if([95,96,99].includes(code)) return `<svg viewBox="0 0 100 100">${storm}</svg>`;
-  return `<svg viewBox="0 0 100 100">${sun}</svg>`;
-}
-
-let lang = 'ko';
-let currentData = null;
-let selectedIndex = 0;
-let currentStateKey = 'finding';
-
-const stateTitle = document.getElementById('state-title');
-const stateMsg = document.getElementById('state-msg');
-const stateBtn = document.getElementById('state-btn');
-const stateBox = document.getElementById('state');
-const main = document.getElementById('main');
-const preciseBtn = document.getElementById('precise-btn');
-
-function setState(key){
-  currentStateKey = key;
-  const s = STRINGS[lang];
-  if(key === 'finding'){
-    stateTitle.textContent = s.findingTitle;
-    stateMsg.innerHTML = s.findingMsg;
-    stateBtn.innerHTML = '';
-  } else {
-    stateTitle.textContent = s.errorTitle;
-    stateMsg.innerHTML = s[key] || s.errorGeneric;
-    stateBtn.innerHTML = `<button onclick="location.reload()">${s.retry}</button>`;
-  }
-}
-
-function toHM(iso){
-  return new Date(iso).toLocaleTimeString(lang==='ko'?'ko-KR':'en-US', {hour:'2-digit', minute:'2-digit', hour12:false});
-}
-
-async function reverseGeocode(lat, lon, language){
-  try{
-    const res = await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=${language}`);
-    const data = await res.json();
-    const city = data.city || data.locality || data.principalSubdivision || '';
-    const region = data.principalSubdivision && data.principalSubdivision !== city ? data.principalSubdivision : '';
-    return [city, region].filter(Boolean).join(', ') || (language==='ko' ? '알 수 없는 위치' : 'Unknown location');
-  }catch(e){
-    return language==='ko' ? '알 수 없는 위치' : 'Unknown location';
-  }
-}
-
-async function ipLocate(){
-  const res = await fetch('https://ipapi.co/json/');
-  if(!res.ok) throw new Error('ip locate failed');
-  const data = await res.json();
-  if(!data.latitude || !data.longitude) throw new Error('no coords');
-  return { lat:data.latitude, lon:data.longitude };
-}
-
-function renderWeek(daily){
-  const week = document.getElementById('week');
-  week.innerHTML = '';
-  const todayStr = new Date().toISOString().slice(0,10);
-  const locale = lang==='ko' ? 'ko-KR' : 'en-US';
-  daily.time.forEach((dateStr, i) => {
-    const isToday = dateStr === todayStr;
-    const d = new Date(dateStr + 'T00:00:00');
-    const wd = isToday ? STRINGS[lang].today : d.toLocaleDateString(locale, {weekday:'short'});
-    const dateSmall = `${d.getMonth()+1}/${d.getDate()}`;
-    const div = document.createElement('div');
-    div.className = 'day';
-    div.dataset.index = i;
-    div.innerHTML = `
-      <div class="d-name">${wd}</div>
-      <div class="d-date">${dateSmall}</div>
-      <div class="d-icon">${weatherIcon(daily.weather_code[i])}</div>
-      <div class="d-hi">${Math.round(daily.temperature_2m_max[i])}°</div>
-      <div class="d-lo">${Math.round(daily.temperature_2m_min[i])}°</div>
-    `;
-    div.addEventListener('click', () => showDay(i));
-    week.appendChild(div);
-  });
-  updateWeekSelection();
-}
-
-function updateWeekSelection(){
-  document.querySelectorAll('.day').forEach(el => {
-    el.classList.toggle('selected', Number(el.dataset.index) === selectedIndex);
-  });
-}
-
-function positionSunDot(sunriseIso, sunsetIso){
-  const now = new Date();
-  const sr = new Date(sunriseIso).getTime();
-  const ss = new Date(sunsetIso).getTime();
-  let frac = (now.getTime() - sr) / (ss - sr);
-  frac = Math.max(0, Math.min(1, frac));
-  const x = 20 + frac * (360 - 20);
-  const y = 78 - Math.sin(frac * Math.PI) * 78;
-  const dot = document.getElementById('sun-dot');
-  dot.setAttribute('cx', x);
-  dot.setAttribute('cy', y);
-}
-
-function showDay(i){
-  if(!currentData) return;
-  selectedIndex = i;
-  updateWeekSelection();
-
-  const s = STRINGS[lang];
-  const daily = currentData.daily;
-  const isToday = i === 0;
-  const code = daily.weather_code[i];
-  const locale = lang==='ko' ? 'ko-KR' : 'en-US';
-
-  document.getElementById('weather-icon').innerHTML = weatherIcon(code);
-  document.getElementById('condition').textContent = WEATHER_TEXT[lang][code] || '—';
-  document.getElementById('range').innerHTML = `${s.high} <span class="hi">${Math.round(daily.temperature_2m_max[i])}°</span> · ${s.low} <span class="lo">${Math.round(daily.temperature_2m_min[i])}°</span>`;
-
-  const dateLabel = new Date(daily.time[i] + 'T00:00:00').toLocaleDateString(locale, {month:'long', day:'numeric', weekday:'long'});
-  document.getElementById('today-date').textContent = isToday ? `${s.today} · ${dateLabel}` : dateLabel;
-
-  const g2icon = document.getElementById('g2-icon');
-
-  if(isToday && currentData.current){
-    const cur = currentData.current;
-    document.getElementById('temp').textContent = `${Math.round(cur.temperature_2m)}°`;
-    document.getElementById('feels').textContent = `${Math.round(cur.apparent_temperature)}°`;
-    g2icon.textContent = '💧'; document.getElementById('g2-label').textContent = s.humidity;
-    document.getElementById('humidity').textContent = `${Math.round(cur.relative_humidity_2m)}%`;
-    document.getElementById('wind').textContent = `${Math.round(cur.wind_speed_10m)}`;
-    document.getElementById('precip').textContent = `${cur.precipitation}mm`;
-    document.getElementById('sun-dot').style.display = '';
-    positionSunDot(daily.sunrise[i], daily.sunset[i]);
-  } else {
-    document.getElementById('temp').textContent = `${Math.round(daily.temperature_2m_max[i])}°`;
-    document.getElementById('feels').textContent = `${Math.round(daily.apparent_temperature_max[i])}°`;
-    g2icon.textContent = '🌂'; document.getElementById('g2-label').textContent = s.precipProb;
-    document.getElementById('humidity').textContent = `${Math.round(daily.precipitation_probability_max[i] ?? 0)}%`;
-    document.getElementById('wind').textContent = `${Math.round(daily.wind_speed_10m_max[i])}`;
-    document.getElementById('precip').textContent = `${daily.precipitation_sum[i]}mm`;
-    document.getElementById('sun-dot').style.display = 'none';
-  }
-
-  document.getElementById('sunrise').textContent = toHM(daily.sunrise[i]);
-  document.getElementById('sunset').textContent = toHM(daily.sunset[i]);
-  document.getElementById('g1-label').textContent = s.feels;
-  document.getElementById('g3-label').textContent = s.wind;
-  document.getElementById('g4-label').textContent = s.precip;
-}
-
-function renderStaticLabels(){
-  const s = STRINGS[lang];
-  document.getElementById('logo-text').textContent = s.logo;
-  document.getElementById('sun-track-title').textContent = s.sunTrackTitle;
-  document.getElementById('week-title').textContent = s.weekTitle;
-  document.getElementById('updated-label').textContent = s.updated;
-  document.getElementById('loc-badge').textContent = currentData && currentData.isApprox ? s.ipBadge : s.gpsBadge;
-  document.getElementById('precise-btn').textContent = s.preciseBtn;
-  const warn = document.getElementById('ip-warning');
-  warn.textContent = s.ipWarning;
-  warn.classList.toggle('show', !!(currentData && currentData.isApprox));
-}
-
-async function loadWeather(lat, lon, isApprox){
-  const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
-    `&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,precipitation,weather_code` +
-    `&daily=temperature_2m_max,temperature_2m_min,apparent_temperature_max,weather_code,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,sunrise,sunset` +
-    `&timezone=auto&forecast_days=7`;
-
-  const [weatherRes, placeName] = await Promise.all([
-    fetch(url).then(r => { if(!r.ok) throw new Error('fail'); return r.json(); }),
-    reverseGeocode(lat, lon, lang)
-  ]);
-
-  currentData = {
-    current: weatherRes.current,
-    daily: weatherRes.daily,
-    place: placeName,
-    lat, lon,
-    isApprox: !!isApprox
-  };
-
-  const s = STRINGS[lang];
-  document.getElementById('location').innerHTML = `<b>${placeName}</b>${s.locationSuffix}`;
-  document.getElementById('coords').textContent = `${lat.toFixed(3)}, ${lon.toFixed(3)}`;
-  document.getElementById('updated').textContent = new Date().toLocaleTimeString(lang==='ko'?'ko-KR':'en-US',{hour:'2-digit',minute:'2-digit',hour12:false});
-
-  renderStaticLabels();
-  renderWeek(weatherRes.daily);
-  showDay(0);
-
-  stateBox.style.display = 'none';
-  main.style.display = 'block';
-}
-
-async function useIpFallback(){
-  try{
-    setState('finding');
-    const loc = await ipLocate();
-    await loadWeather(loc.lat, loc.lon, true);
-  }catch(e){
-    setState('errorGeneric');
-  }
-}
-
-function requestPrecise(){
-  if(!navigator.geolocation){
-    preciseBtn.textContent = STRINGS[lang].preciseUnsupported;
-    return;
-  }
-  const original = STRINGS[lang].preciseBtn;
-  preciseBtn.textContent = STRINGS[lang].preciseLoading;
-  preciseBtn.disabled = true;
-
-  navigator.geolocation.getCurrentPosition(
-    async (pos) => {
-      try{
-        await loadWeather(pos.coords.latitude, pos.coords.longitude, false);
-      }catch(e){ /* keep previous data */ }
-      preciseBtn.textContent = original;
-      preciseBtn.disabled = false;
-    },
-    () => {
-      preciseBtn.textContent = STRINGS[lang].preciseDenied;
-      preciseBtn.disabled = false;
-      setTimeout(() => { preciseBtn.textContent = original; }, 2500);
-    },
-    { enableHighAccuracy:true, timeout:15000, maximumAge:0 }
-  );
-}
-
-/* ---- 이미지 확장자 자동 탐색: img 에 'step1' 처럼 확장자 없이 적으면 아래 순서로 찾아봅니다 (확장자까지 적으면 그대로 사용) ---- */
-const IMG_EXTS = ['jpg','png','jpeg','webp','JPG','PNG','JPEG'];
-function imgSrc(base, n){ return /\.[A-Za-z0-9]{3,4}$/.test(base) ? base : base + '.' + IMG_EXTS[n]; }
-function imgFail(el){
-  const base = el.dataset.base, n = +el.dataset.try + 1;
-  if (!/\.[A-Za-z0-9]{3,4}$/.test(base) && n < IMG_EXTS.length){ el.dataset.try = n; el.src = imgSrc(base, n); return; }
-  el.style.display = 'none'; el.nextElementSibling.style.display = 'flex';
-}
-
-/* ---- 배터리 교체 방법 페이지 ---- */
-function renderBattery(){
-  const s = STRINGS[lang];
-  document.getElementById('battery-title').textContent = s.batteryTitle;
-  document.getElementById('battery-sub').textContent = s.batterySub;
-  document.getElementById('battery-steps').innerHTML = BATTERY_STEPS.map((st, i) => {
-    const title = st[lang];
-    const toArr = v => Array.isArray(v) ? v : (v ? [v] : []);
-    const desc = toArr(st.desc && st.desc[lang]).map(t => `<p class="step-desc">${t}</p>`).join('')
-      + (toArr(st.note && st.note[lang]).length
-        ? `<div class="step-note"><b>${s.noteLabel}</b>${toArr(st.note[lang]).map(t => `<p>${t}</p>`).join('')}</div>` : '');
-    // 이미지가 있으면 이미지, 없거나 불러오지 못하면 빈 자리(점선 박스)를 보여줌
-    const slot = `<div class="img-slot"${st.img ? ' style="display:none"' : ''}><div class="slot-icon">🖼️</div><div>${s.imagePlaceholder}</div></div>`;
-    const img = st.img
-      ? `<img class="step-img" src="${imgSrc(st.img, 0)}" data-base="${st.img}" data-try="0" alt="${title}" onerror="imgFail(this)">`
-      : '';
-    return `<div class="step">
-      <div class="step-head">
-        <div class="step-num">${i + 1}</div>
-        <div><div class="step-label">STEP ${i + 1}</div><div class="step-title">${title}</div></div>
-      </div>
-      ${img}${slot}${desc}
-    </div>`;
-  }).join('');
-}
-
-/* ---- 화면 전환: 날씨 ↔ 배터리 교체 방법 (주소 뒤 #battery 로 바로 접속도 가능) ---- */
-let currentView = 'weather';
-let weatherStarted = false;
-
-function updateChrome(){
-  const s = STRINGS[lang];
-  document.documentElement.lang = lang;
-  document.getElementById('logo-text').textContent = s.logo;
-
-  // 좌측 버튼: 날씨 화면에서는 '배터리', 배터리 페이지에서는 '← 날씨'
-  const onWeather = currentView === 'weather';
-  const nav = document.getElementById('nav-btn');
-  document.getElementById('nav-ico').textContent = onWeather ? s.navBatteryIco : s.navBackIco;
-  document.getElementById('nav-lbl').textContent = onWeather ? s.navBatteryLbl : s.navBackLbl;
-  nav.setAttribute('aria-label', onWeather ? s.navBatteryFull : s.navBackFull);
-  nav.title = onWeather ? s.navBatteryFull : s.navBackFull;
-
-  // 우측 버튼: 누르면 바뀔 언어를 표시
-  const langBtn = document.getElementById('lang-btn');
-  document.getElementById('lang-lbl').textContent = s.langLbl;
-  langBtn.setAttribute('aria-label', s.langFull);
-  langBtn.title = s.langFull;
-  renderBattery();
-}
-
-function showView(view){
-  currentView = view;
-  document.getElementById('view-weather').style.display = view === 'weather' ? '' : 'none';
-  document.getElementById('view-battery').style.display = view === 'battery' ? 'block' : 'none';
-  updateChrome();
-  window.scrollTo(0, 0);
-  // 날씨 화면을 처음 볼 때만 위치 권한을 요청 (배터리 페이지로 바로 들어오면 요청 안 함)
-  if(view === 'weather' && !weatherStarted){
-    weatherStarted = true;
-    init();
-  }
-}
-
-function onNavClick(){
-  location.hash = currentView === 'weather' ? '#battery' : '#weather';
-}
-
-function routeFromHash(){
-  showView(location.hash === '#battery' ? 'battery' : 'weather');
-}
-
-function toggleLang(){
-  lang = lang === 'ko' ? 'en' : 'ko';
-  updateChrome();
-  if(!currentData){
-    setState(currentStateKey);
-    return;
-  }
-  reverseGeocode(currentData.lat, currentData.lon, lang).then(place => {
-    currentData.place = place;
-    const s = STRINGS[lang];
-    document.getElementById('location').innerHTML = `<b>${place}</b>${s.locationSuffix}`;
-    document.getElementById('updated').textContent = new Date().toLocaleTimeString(lang==='ko'?'ko-KR':'en-US',{hour:'2-digit',minute:'2-digit',hour12:false});
-    renderStaticLabels();
-    renderWeek(currentData.daily);
-    showDay(selectedIndex);
-  });
-}
-
-function init(){
-  if(!navigator.geolocation){
-    useIpFallback();
-    return;
-  }
-  navigator.geolocation.getCurrentPosition(
-    async (pos) => {
-      try{
-        await loadWeather(pos.coords.latitude, pos.coords.longitude, false);
-      }catch(e){
-        useIpFallback();
-      }
-    },
-    () => {
-      useIpFallback();
-    },
-    { enableHighAccuracy:true, timeout:10000, maximumAge:0 }
-  );
-}
-
-window.addEventListener('hashchange', routeFromHash);
-routeFromHash();
-</script>
-</body>
-</html>
