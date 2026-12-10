@@ -95,6 +95,7 @@
   }
   #state h2{ font-family:'Jua',sans-serif; font-size:20px; margin:14px 0 8px; color:var(--sky); }
   #state p{ font-size:14px; color:var(--ink-soft); line-height:1.6; margin:0 0 20px; }
+  #state .diag{ display:inline-block; margin-top:10px; font-size:11px; opacity:.55; letter-spacing:.2px; }
   .bounce-sun{ width:64px;height:64px; margin:0 auto; animation:bounce 1.2s ease-in-out infinite; }
   @keyframes bounce{ 0%,100%{transform:translateY(0);} 50%{transform:translateY(-10px);} }
   button{
@@ -143,6 +144,7 @@
   .gauge .g-icon{font-size:18px; margin-bottom:4px;}
   .gauge .g-label{font-size:10px; color:var(--ink-soft); margin-bottom:3px;}
   .gauge .g-val{font-family:'Baloo 2',sans-serif; font-weight:700; font-size:15px; color:var(--sky);}
+  .gauge .g-val small{font-size:9.5px; font-weight:700; margin-left:1px; opacity:.85;}
 
   .sun-track{ background:#EAF6FF; border-radius:20px; padding:16px 18px 12px; margin-bottom:20px; }
   .sun-track-title{ font-size:11px; color:var(--ink-soft); margin-bottom:10px; text-align:left; }
@@ -324,7 +326,7 @@
      비워두면 → 전 세계 MET Norway 만 사용 (브라우저에서 직접 호출)
      채우면   → 한국에서 기상청 공식 예보를 우선 사용 (서비스키는 Worker 안에만 보관)
    ============================================================ */
-const WEATHER_PROXY = 'https://weather-proxy.o2s2dio.workers.dev';   // 예: 'https://weather-proxy.내계정.workers.dev'
+const WEATHER_PROXY = 'https://weather-proxy.o2s2dio.workers.dev/';   // 예: 'https://weather-proxy.내계정.workers.dev'
 
 const STRINGS = {
   ko: {
@@ -495,6 +497,7 @@ const stateBox = document.getElementById('state');
 const main = document.getElementById('main');
 const preciseBtn = document.getElementById('precise-btn');
 
+const diag = [];   // 실패 단계 기록 (에러 화면에 작게 표시)
 function setState(key){
   currentStateKey = key;
   const s = STRINGS[lang];
@@ -504,7 +507,7 @@ function setState(key){
     stateBtn.innerHTML = '';
   } else {
     stateTitle.textContent = s.errorTitle;
-    stateMsg.innerHTML = s[key] || s.errorGeneric;
+    stateMsg.innerHTML = (s[key] || s.errorGeneric) + (diag.length ? `<br><small class="diag">${diag.join(' → ')}</small>` : '');
     stateBtn.innerHTML = `<button onclick="location.reload()">${s.retry}</button>`;
   }
 }
@@ -554,8 +557,8 @@ async function ipLocate(){
 /* ============================================================
    날씨 데이터 계층 — 어떤 출처든 같은 모양으로 맞춘 뒤 화면에 넘깁니다
    daily : time[], temperature_2m_max/min[], apparent_temperature_max[], weather_code[],
-           precipitation_sum[], precipitation_probability_max[], wind_speed_10m_max[](km/h), sunrise[], sunset[]
-   current: temperature_2m, apparent_temperature, relative_humidity_2m, wind_speed_10m(km/h), precipitation, weather_code
+           precipitation_sum[], precipitation_probability_max[], wind_speed_10m_max[](m/s), sunrise[], sunset[]
+   current: temperature_2m, apparent_temperature, relative_humidity_2m, wind_speed_10m(m/s), precipitation, weather_code
    ============================================================ */
 function ymd(d){
   return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
@@ -564,6 +567,20 @@ function ymd(d){
 function appTemp(t, rh, ws){
   const e = (rh/100) * 6.105 * Math.exp(17.27*t/(237.7+t));
   return t + 0.33*e - 0.70*ws - 4.0;
+}
+
+/* 기상청 체감온도 (겨울철: 10℃ 이하·풍속 1.3m/s 이상일 때 바람 체감, 여름철(5~9월): 습구온도 기반, 그 외에는 기온 그대로) */
+function kmaFeels(t, rh, wsMs, month){
+  if(month >= 5 && month <= 9){
+    const tw = t*Math.atan(0.151977*Math.sqrt(rh + 8.313659)) + Math.atan(t + rh) - Math.atan(rh - 1.676331)
+             + 0.00391838*Math.pow(rh,1.5)*Math.atan(0.023101*rh) - 4.686035;
+    return -0.2442 + 0.55399*tw + 0.45535*t - 0.0022*tw*tw + 0.00278*tw*t + 3.0;
+  }
+  if(t <= 10 && wsMs >= 1.3){
+    const v = Math.pow(wsMs*3.6, 0.16);
+    return 13.12 + 0.6215*t - 11.37*v + 0.3965*v*t;
+  }
+  return t;
 }
 
 /* ---- 일출/일몰: 위도·경도로 직접 계산 (외부 서비스 없음) ---- */
@@ -667,7 +684,7 @@ function normalizeMet(json, lat, lon){
     temperature_2m: cur.T,
     apparent_temperature: appTemp(cur.T, cur.rh, cur.ws),
     relative_humidity_2m: cur.rh,
-    wind_speed_10m: cur.ws * 3.6,
+    wind_speed_10m: cur.ws,
     precipitation: curPrecip,
     weather_code: codeFromMetSymbol(cur.sym)
   };
@@ -684,7 +701,7 @@ function normalizeMet(json, lat, lon){
       if(typeof x.tmax6 === 'number') tmax = Math.max(tmax, x.tmax6);
       if(typeof x.tmin6 === 'number') tmin = Math.min(tmin, x.tmin6);
       app = Math.max(app, appTemp(x.T, x.rh, x.ws));
-      wind = Math.max(wind, x.ws * 3.6);
+      wind = Math.max(wind, x.ws);
       if(typeof x.p === 'number') psum += x.p;
       if(typeof x.pop === 'number') pop = Math.max(pop ?? 0, x.pop);
     });
@@ -735,7 +752,15 @@ function kmaBases(nowMs){
   else latest = { date:k.date, time: String(h).padStart(2,'0') + '00' };
   const full = k.hour >= 2 ? { date:k.date, time:'0200' } : latest;      // 오늘 하루 전체(최저/최고 포함)
   const ncst = { date:k.date, time: String(k.hour).padStart(2,'0') + '00' };
-  return { latest, full, ncst };
+  // 초단기예보: 매시 30분 발표, 45분부터 조회 가능
+  const u = new Date(nowMs - 15*60*1000 + 9*3600*1000);
+  let uh = u.getUTCHours(), ud = u.getUTCFullYear()*10000 + (u.getUTCMonth()+1)*100 + u.getUTCDate();
+  if(u.getUTCMinutes() < 30){
+    const prev = new Date(nowMs - 15*60*1000 + 9*3600*1000 - 3600*1000);
+    uh = prev.getUTCHours(); ud = prev.getUTCFullYear()*10000 + (prev.getUTCMonth()+1)*100 + prev.getUTCDate();
+  }
+  const ufcst = { date: String(ud), time: String(uh).padStart(2,'0') + '30' };
+  return { latest, full, ncst, ufcst };
 }
 async function kmaCall(kind, nx, ny, base){
   const u = `${WEATHER_PROXY}?kind=${kind}&nx=${nx}&ny=${ny}&base_date=${base.date}&base_time=${base.time}`;
@@ -775,10 +800,11 @@ async function fetchKma(lat, lon){
   const { nx, ny } = toKmaGrid(lat, lon);
   const b = kmaBases(Date.now());
   const sameFull = b.full.date === b.latest.date && b.full.time === b.latest.time;
-  const [ncst, fLatest, fFull] = await Promise.all([
+  const [ncst, fLatest, fFull, uf] = await Promise.all([
     kmaCall('ncst', nx, ny, b.ncst),
     kmaCall('fcst', nx, ny, b.latest),
-    sameFull ? Promise.resolve([]) : kmaCall('fcst', nx, ny, b.full).catch(() => [])
+    sameFull ? Promise.resolve([]) : kmaCall('fcst', nx, ny, b.full).catch(() => []),
+    kmaCall('ufcst', nx, ny, b.ufcst).catch(() => [])      // 초단기예보(현재 하늘·강수 상태용): 실패해도 계속 진행
   ]);
 
   // 시간별 값 합치기: 하루 전체(0200 발표) 위에 최신 발표를 덮어씀
@@ -789,38 +815,55 @@ async function fetchKma(lat, lon){
   }));
   const keys = Object.keys(hours).sort();
   if(!keys.length) throw new Error('kma empty');
+  const month = new Date().getMonth() + 1;
 
-  // 현재 상태
+  // 현재 상태: 초단기실황 값 그대로 (기온·습도·풍속·1시간 강수)
   const nc = {}; ncst.forEach(it => { nc[it.category] = it.obsrValue; });
-  const T = kmaNum(nc.T1H), rh = kmaNum(nc.REH), ws = kmaNum(nc.WSD) ?? 0, pty = kmaNum(nc.PTY) ?? 0, rn1 = kmaPcp(nc.RN1);
+  const T = kmaNum(nc.T1H), rh = kmaNum(nc.REH), ws = kmaNum(nc.WSD) ?? 0, ptyNc = kmaNum(nc.PTY) ?? 0, rn1 = kmaPcp(nc.RN1);
   if(T == null) throw new Error('kma no current');
-  let nearest = hours[keys[0]], bestGap = Infinity;
-  keys.forEach(k => { const gap = Math.abs(hours[k].t.getTime() - Date.now()); if(gap < bestGap){ bestGap = gap; nearest = hours[k]; } });
-  const sky = kmaNum(nearest.SKY);
+
+  // 현재 하늘·강수 형태: 가장 최신인 초단기예보의 '지금 시각' 값 → 없으면 단기예보 → 실황 순서로 사용
+  const nearestOf = (list) => {
+    const m = {};
+    list.forEach(it => { const k = it.fcstDate + it.fcstTime; (m[k] = m[k] || { t:kmaInstant(it.fcstDate, it.fcstTime) })[it.category] = it.fcstValue; });
+    let best = null, gap = Infinity;
+    Object.keys(m).forEach(k => { const g = Math.abs(m[k].t.getTime() - Date.now()); if(g < gap){ gap = g; best = m[k]; } });
+    return best;
+  };
+  const ufNow = uf.length ? nearestOf(uf) : null;
+  const vfNow = nearestOf([...fFull, ...fLatest]);
+  let code;
+  if(ufNow && kmaNum(ufNow.PTY) != null){
+    const ptyU = kmaNum(ufNow.PTY);
+    code = kmaCodeFromPty(ptyU, kmaPcp(ufNow.RN1)) ?? KMA_SKY_CODE[kmaNum(ufNow.SKY)] ?? 3;
+  } else {
+    code = kmaCodeFromPty(ptyNc, rn1) ?? KMA_SKY_CODE[kmaNum(vfNow && vfNow.SKY)] ?? 3;
+  }
+  const rhv = rh ?? 50;
   const current = {
     temperature_2m: T,
-    apparent_temperature: appTemp(T, rh ?? 50, ws),
-    relative_humidity_2m: rh ?? 50,
-    wind_speed_10m: ws * 3.6,
+    apparent_temperature: kmaFeels(T, rhv, ws, month),
+    relative_humidity_2m: rhv,
+    wind_speed_10m: ws,
     precipitation: rn1,
-    weather_code: kmaCodeFromPty(pty, rn1) ?? KMA_SKY_CODE[sky] ?? 3
+    weather_code: code
   };
 
-  // 날짜별 집계 (기기 현지 날짜 기준)
+  // 날짜별 집계: 기상청 공식 일 최저/최고(TMN/TMX)를 그대로 사용, 없을 때만 시간별 기온으로 대체
   const byDay = {};
   keys.forEach(k => { const h = hours[k]; (byDay[ymd(h.t)] = byDay[ymd(h.t)] || []).push(h); });
   const days = {};
   Object.keys(byDay).forEach(dk => {
     const arr = byDay[dk];
-    let tmax = -Infinity, tmin = Infinity, app = -Infinity, wind = 0, psum = 0, pop = null, n = 0;
+    let hMax = -Infinity, hMin = Infinity, offMax = null, offMin = null, app = -Infinity, wind = 0, psum = 0, pop = null, n = 0;
     const items = [];
     arr.forEach(h => {
       const tmp = kmaNum(h.TMP), tx = kmaNum(h.TMX), tn = kmaNum(h.TMN);
       const rhh = kmaNum(h.REH) ?? 50, wsh = kmaNum(h.WSD) ?? 0, p = kmaPcp(h.PCP);
-      if(tmp != null){ tmax = Math.max(tmax, tmp); tmin = Math.min(tmin, tmp); app = Math.max(app, appTemp(tmp, rhh, wsh)); n++; }
-      if(tx != null) tmax = Math.max(tmax, tx);
-      if(tn != null) tmin = Math.min(tmin, tn);
-      wind = Math.max(wind, wsh * 3.6);
+      if(tmp != null){ hMax = Math.max(hMax, tmp); hMin = Math.min(hMin, tmp); app = Math.max(app, kmaFeels(tmp, rhh, wsh, h.t.getMonth()+1)); n++; }
+      if(tx != null) offMax = offMax == null ? tx : Math.max(offMax, tx);
+      if(tn != null) offMin = offMin == null ? tn : Math.min(offMin, tn);
+      wind = Math.max(wind, wsh);
       psum += p;
       const popv = kmaNum(h.POP); if(popv != null) pop = Math.max(pop ?? 0, popv);
       const ptyh = kmaNum(h.PTY) ?? 0;
@@ -828,8 +871,9 @@ async function fetchKma(lat, lon){
       items.push({ hour:h.t.getHours(), cloud: KMA_SKY_CLOUD[kmaNum(h.SKY)] ?? 50,
                    precip: ptyh ? Math.max(p, 0.1) : p, type, thunder:false });
     });
+    const tmax = offMax ?? hMax, tmin = offMin ?? hMin;
     if(n >= 8 && isFinite(tmax) && isFinite(tmin)){
-      days[dk] = { tmax, tmin, app, wind, psum: Math.round(psum*10)/10, pop, code: pickDayCode(items) };
+      days[dk] = { tmax, tmin, app: isFinite(app) ? app : tmax, wind, psum: Math.round(psum*10)/10, pop, code: pickDayCode(items) };
     }
   });
   return { current, days, source:'kma' };
@@ -906,7 +950,7 @@ function showDay(i){
     document.getElementById('feels').textContent = `${Math.round(cur.apparent_temperature)}°`;
     g2icon.textContent = '💧'; document.getElementById('g2-label').textContent = s.humidity;
     document.getElementById('humidity').textContent = `${Math.round(cur.relative_humidity_2m)}%`;
-    document.getElementById('wind').textContent = `${Math.round(cur.wind_speed_10m)}`;
+    document.getElementById('wind').innerHTML = windHtml(cur.wind_speed_10m);
     document.getElementById('precip').textContent = `${cur.precipitation}mm`;
     document.getElementById('sun-dot').style.display = daily.sunrise[i] ? '' : 'none';
     if(daily.sunrise[i] && daily.sunset[i]) positionSunDot(daily.sunrise[i], daily.sunset[i]);
@@ -916,7 +960,7 @@ function showDay(i){
     g2icon.textContent = '🌂'; document.getElementById('g2-label').textContent = s.precipProb;
     const pop = daily.precipitation_probability_max[i];
     document.getElementById('humidity').textContent = (pop == null) ? '—' : `${Math.round(pop)}%`;
-    document.getElementById('wind').textContent = `${Math.round(daily.wind_speed_10m_max[i])}`;
+    document.getElementById('wind').innerHTML = windHtml(daily.wind_speed_10m_max[i]);
     document.getElementById('precip').textContent = `${daily.precipitation_sum[i]}mm`;
     document.getElementById('sun-dot').style.display = 'none';
   }
@@ -926,6 +970,11 @@ function showDay(i){
   document.getElementById('g1-label').textContent = s.feels;
   document.getElementById('g3-label').textContent = s.wind;
   document.getElementById('g4-label').textContent = s.precip;
+}
+
+function windHtml(ms){
+  const v = (ms == null || !isFinite(ms)) ? 0 : ms;
+  return `${v.toFixed(1)}<small>m/s</small>`;
 }
 
 function renderCredits(){
@@ -981,6 +1030,8 @@ function mergeWeather(met, kma, lat, lon){
     sunset: rows.map(r => r.sun.set)
   };
   const current = kma ? kma.current : met.current;
+  if(rows[0].date === dates[0] && current.weather_code != null) rows[0].code = current.weather_code;   // 오늘은 '지금' 하늘 상태를 보여 줌
+  daily.weather_code = rows.map(r => r.code);
   return { current, daily, source: kma ? (met ? 'kma+met' : 'kma') : 'met' };
 }
 
@@ -1019,13 +1070,12 @@ async function loadWeather(lat, lon, isApprox){
 }
 
 async function useIpFallback(){
-  try{
-    setState('finding');
-    const loc = await ipLocate();
-    await loadWeather(loc.lat, loc.lon, true);
-  }catch(e){
-    setState('errorGeneric');
-  }
+  setState('finding');
+  let loc;
+  try{ loc = await ipLocate(); }
+  catch(e){ diag.push('IP: failed'); setState('errorGeneric'); return; }
+  try{ await loadWeather(loc.lat, loc.lon, true); }
+  catch(e){ diag.push('Weather(IP): failed'); setState('errorGeneric'); }
 }
 
 function requestPrecise(){
@@ -1156,6 +1206,7 @@ function toggleLang(){
 
 function init(){
   if(!navigator.geolocation){
+    diag.push('GPS: unsupported');
     useIpFallback();
     return;
   }
@@ -1164,10 +1215,12 @@ function init(){
       try{
         await loadWeather(pos.coords.latitude, pos.coords.longitude, false);
       }catch(e){
+        diag.push('Weather(GPS): failed');
         useIpFallback();
       }
     },
-    () => {
+    (err) => {
+      diag.push('GPS: ' + ({1:'denied',2:'unavailable',3:'timeout'}[err && err.code] || 'error'));
       useIpFallback();
     },
     { enableHighAccuracy:true, timeout:10000, maximumAge:0 }
